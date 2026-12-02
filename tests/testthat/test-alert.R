@@ -5,13 +5,6 @@ defineRFunction <- function(body, env = parent.frame()) {
   withr::defer(suppressWarnings(rm("rFunction", envir = globalenv())), envir = env)
 }
 
-# runs in a temp artifacts dir (trailing slash: appArtifactPath() concatenates)
-localArtifactsDir <- function(env = parent.frame()) {
-  dir <- withr::local_tempdir(.local_envir = env)
-  withr::local_envvar(APP_ARTIFACTS_DIR = paste0(dir, "/"), .local_envir = env)
-  file.path(dir, "moveapps-alert-state.json")
-}
-
 test_that("runMoveAppsApp writes not met when the App does not alert", {
   # arrange
   localRunEnvironment(configuration = list())

@@ -45,7 +45,13 @@ alert <- function(text = "") {
   if (!is.character(text) || length(text) != 1) {
     stop("alert() needs the text as one string")
   }
-  .alertState$met <- TRUE
-  .alertState$text <- text
+  # inside a Shiny session the alert belongs to that session: every session reports its own
+  session <- if (requireNamespace("shiny", quietly = TRUE)) shiny::getDefaultReactiveDomain() else NULL
+  if (is.null(session)) {
+    .alertState$met <- TRUE
+    .alertState$text <- text
+  } else {
+    session$userData$maAlert <- list(met = TRUE, text = text)
+  }
   invisible(NULL)
 }

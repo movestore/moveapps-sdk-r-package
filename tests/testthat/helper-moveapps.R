@@ -21,3 +21,10 @@ localRunEnvironment <- function(configuration, sourceFile = "", env = parent.fra
     .local_envir = env
   )
 }
+
+# runs in a temp artifacts dir (trailing slash: appArtifactPath() concatenates)
+localArtifactsDir <- function(env = parent.frame()) {
+  dir <- withr::local_tempdir(.local_envir = env)
+  withr::local_envvar(APP_ARTIFACTS_DIR = paste0(dir, "/"), .local_envir = env)
+  file.path(dir, "moveapps-alert-state.json")
+}

@@ -403,6 +403,10 @@ createMoveAppsShinyServer <- function(input, output, session) {
     observe({
       req(runStarted())
       moveapps::storeResult(result(), moveapps::outputFile())
+      # the alert state of this result; stored files survive a session (#1446), so "not met" must
+      # overwrite an earlier "met"
+      writeAlertState(session$userData$maAlert)
+      session$userData$maAlert <- list(met = FALSE)
       moveapps::notifyDone("SHINY")
       # lets a browser-less run know the result is stored
       session$sendCustomMessage("ma-run-done", list())
