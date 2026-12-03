@@ -83,8 +83,12 @@ runMoveAppsApp <- function(args = moveapps::configuration()) {
             args[["data"]] <- data
         }
 
+        # alert() calls of rFunction count for this run only
+        resetAlertState()
         result <- do.call(rFunction, args)
         moveapps::storeResult(result, moveapps::outputFile())
+        # only a successful run reports its alert
+        writeAlertState(.alertState)
     },
     error = function(e)
     {
@@ -399,6 +403,10 @@ createMoveAppsShinyServer <- function(input, output, session) {
     observe({
       req(runStarted())
       moveapps::storeResult(result(), moveapps::outputFile())
+      # the alert state of this result; stored files survive a session (#1446), so "not met" must
+      # overwrite an earlier "met"
+      writeAlertState(session$userData$maAlert)
+      session$userData$maAlert <- list(met = FALSE)
       moveapps::notifyDone("SHINY")
       # lets a browser-less run know the result is stored
       session$sendCustomMessage("ma-run-done", list())

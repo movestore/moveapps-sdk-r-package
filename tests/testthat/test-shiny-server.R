@@ -19,6 +19,8 @@ mockServerDependencies <- function(startState, env = parent.frame()) {
   received$defaultsRequested <- logical()
   received$stored <- 0L
   received$done <- 0L
+  # the done block writes the alert state; keep it out of the working dir
+  localArtifactsDir(env = env)
   local_mocked_bindings(
     restoreShinyBookmark = function(session) invisible(startState),
     onStartupFinished = function(session, startup, defaultsRequested, storeSettings) {
@@ -128,6 +130,70 @@ test_that("createMoveAppsShinyServer notifies done for every new result after th
 
     expect_equal(received$done, 2L)
     expect_equal(sum(mock$messages$types == "ma-run-done"), 2L)
+  }, session = mock$session)
+})
+
+# a module which alerts while its input `shinyModule-n` is above 1
+defineAlertingModule <- function() {
+  assign("shinyModule", function(input, output, session, data = NULL) {
+    shiny::reactive({
+      if (!is.null(input$n) && input$n > 1) moveapps::alert("n above 1")
+      input$n
+    })
+  }, envir = globalenv())
+}
+
+test_that("createMoveAppsShinyServer writes not met at the post-startup done", {
+  skip_if_not_installed("shiny")
+  defineShinyModule()
+  on.exit(rm("shinyModule", envir = globalenv()), add = TRUE)
+  mockServerDependencies(startState = "none")
+  stateFile <- localArtifactsDir()
+  mock <- recordingSession()
+
+  shiny::testServer(moveapps::createMoveAppsShinyServer, {
+    session$flushReact()
+    session$setInputs(ma_startup_settings = list(settingIds = list("x"), changedIds = list()))
+
+    expect_equal(jsonlite::read_json(stateFile), list(met = FALSE))
+  }, session = mock$session)
+})
+
+test_that("createMoveAppsShinyServer writes met after the module alerted and not met after the next result", {
+  skip_if_not_installed("shiny")
+  defineAlertingModule()
+  on.exit(rm("shinyModule", envir = globalenv()), add = TRUE)
+  mockServerDependencies(startState = "none")
+  stateFile <- localArtifactsDir()
+  mock <- recordingSession()
+
+  shiny::testServer(moveapps::createMoveAppsShinyServer, {
+    session$flushReact()
+    session$setInputs(ma_startup_settings = list(settingIds = list("x"), changedIds = list()))
+    expect_equal(jsonlite::read_json(stateFile), list(met = FALSE))
+
+    session$setInputs(`shinyModule-n` = 2)
+    expect_equal(jsonlite::read_json(stateFile), list(met = TRUE, text = "n above 1"))
+
+    session$setInputs(`shinyModule-n` = 1)
+    expect_equal(jsonlite::read_json(stateFile), list(met = FALSE))
+  }, session = mock$session)
+})
+
+test_that("createMoveAppsShinyServer writes no state from a page that reloads for the restore", {
+  skip_if_not_installed("shiny")
+  defineAlertingModule()
+  on.exit(rm("shinyModule", envir = globalenv()), add = TRUE)
+  mockServerDependencies(startState = "reloading")
+  stateFile <- localArtifactsDir()
+  mock <- recordingSession()
+
+  shiny::testServer(moveapps::createMoveAppsShinyServer, {
+    session$flushReact()
+    session$setInputs(ma_startup_settings = list(settingIds = list("x"), changedIds = list()))
+    session$setInputs(`shinyModule-n` = 2)
+
+    expect_false(file.exists(stateFile))
   }, session = mock$session)
 })
 
