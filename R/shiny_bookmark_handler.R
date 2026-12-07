@@ -221,7 +221,7 @@ restoreShinyBookmark <- function(session) {
 }
 
 # Redirects a page request to the stored settings (`?_state_id_=latest`) before any session starts.
-# hubble embeds the App without `_state_id_`. Restoring from within the session (the reload of
+# MoveApps opens the App without `_state_id_`. Restoring from within the session (the reload of
 # `restoreShinyBookmark()`) comes too late: that session already computed every output with the
 # default settings, and the reloaded session waits for it (one R process): everything is computed
 # twice.
@@ -238,7 +238,7 @@ restoreRedirect <- function(request) {
 
       dropUploadsWithoutFile()
       logger.debug("[bookmark] Redirecting the page request to the stored settings")
-      # relative: the browser keeps the path of the proxy in front (`/neida/app_instances/<id>/shiny/`)
+      # relative: the browser keeps the path the App is served under
       shiny::httpResponse(
         status = 302L,
         content = "",
