@@ -223,8 +223,8 @@ restoreShinyBookmark <- function(session) {
 # Redirects a page request to the stored settings (`?_state_id_=latest`) before any session starts.
 # hubble embeds the App without `_state_id_`. Restoring from within the session (the reload of
 # `restoreShinyBookmark()`) comes too late: that session already computed every output with the
-# default settings, and the reloaded session waits for it (one R process). Measured with Detect
-# Outliers (ctmm): 42 s instead of 20 s until the result shows.
+# default settings, and the reloaded session waits for it (one R process): everything is computed
+# twice.
 # Returns NULL if there is nothing to restore, or the request carries `_state_id_` or asks for the
 # default settings.
 restoreRedirect <- function(request) {
