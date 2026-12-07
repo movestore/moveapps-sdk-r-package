@@ -21,10 +21,34 @@ test_that("the stored settings are loaded by a new navigation: Firefox fills a r
   withr::defer(app$stop())
   storeSetting(dir)
 
-  # a new session finds the stored settings, and the SDK loads this page again with them
+  # a new page request is redirected to the stored settings
   app$get_chromote_session()$Page$navigate(app$get_url())
-  app$wait_for_js("window.location.search === '?_state_id_=latest' && document.getElementById('shinyModule-unit').value === 'min'")
+  app$wait_for_js("window.location.search === '?_state_id_=latest' && document.getElementById('shinyModule-unit')?.value === 'min'")
   actual <- app$get_js("performance.getEntriesByType('navigation')[0].type")
 
+  expect_equal(actual, "navigate")
+})
+
+test_that("'Restore default settings' loads the page by a new navigation: Firefox would keep the setting of the page before", {
+  skip_on_cran()
+  dir <- selectApp()
+  storeSetting(dir)
+  # arrange: the page shows the stored "min"
+  app <- shinytest2::AppDriver$new(dir, name = "reload-page-defaults")
+  withr::defer(app$stop())
+  app$wait_for_js("document.getElementById('shinyModule-unit')?.value === 'min'")
+
+  # act
+  app$run_js("$('#ma_restore_defaults').click()")
+  app$wait_for_js("document.getElementById('ma_restore_defaults_confirm') !== null")
+  app$run_js("$('#ma_restore_defaults_confirm').click()")
+  # polled from R: `wait_for_js()` ends silently when the page navigates away
+  waitFor(function() isTRUE(tryCatch(
+    app$get_js("performance.getEntriesByType('navigation')[0].name.includes('_ma_defaults_') && document.getElementById('shinyModule-unit').value === 'h'"),
+    error = function(e) FALSE
+  )), what = "the page with the default settings")
+  actual <- app$get_js("performance.getEntriesByType('navigation')[0].type")
+
+  # assert
   expect_equal(actual, "navigate")
 })

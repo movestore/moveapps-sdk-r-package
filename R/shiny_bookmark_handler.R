@@ -205,7 +205,7 @@ restoreShinyBookmark <- function(session) {
         logger.warn("[bookmark] Ignored a request for the default settings with an unknown token")
       }
       if(fs::file_exists(bookmarkRdsTargetPath) && is.null(queryString$`_state_id_`)) {
-        # the only way into a restore: hubble embeds the App without `_state_id_`
+        # fallback: `createMoveAppsShinyUI()` already redirects such a page request (`restoreRedirect()`)
         dropUploadsWithoutFile()
         shiny::updateQueryString(queryString = "?_state_id_=latest", session = session)
         logger.debug("[bookmark] Reloading session b/c of detected (not yet loaded) shiny bookmark")
@@ -218,6 +218,39 @@ restoreShinyBookmark <- function(session) {
     }
   )
   invisible("none")
+}
+
+# Redirects a page request to the stored settings (`?_state_id_=latest`) before any session starts.
+# hubble embeds the App without `_state_id_`. Restoring from within the session (the reload of
+# `restoreShinyBookmark()`) comes too late: that session already computed every output with the
+# default settings, and the reloaded session waits for it (one R process). Measured with Detect
+# Outliers (ctmm): 42 s instead of 20 s until the result shows.
+# Returns NULL if there is nothing to restore, or the request carries `_state_id_` or asks for the
+# default settings.
+restoreRedirect <- function(request) {
+  tryCatch(
+    {
+      queryString <- if (is.null(request$QUERY_STRING)) "" else request$QUERY_STRING
+      query <- shiny::parseQueryString(queryString)
+      if (!is.null(query[[restoreDefaultsQueryParam]]) || !is.null(query$`_state_id_`) || !fs::file_exists(bookmarkRdsTargetPath)) {
+        return(NULL)
+      }
+
+      dropUploadsWithoutFile()
+      logger.debug("[bookmark] Redirecting the page request to the stored settings")
+      # relative: the browser keeps the path of the proxy in front (`/neida/app_instances/<id>/shiny/`)
+      shiny::httpResponse(
+        status = 302L,
+        content = "",
+        headers = list(Location = "?_state_id_=latest", `Cache-Control` = "no-store")
+      )
+    },
+    error = function(e) {
+      # `restoreShinyBookmark()` still restores via a reload
+      logger.error(paste("[bookmark] Could not redirect to the stored settings:", e))
+      NULL
+    }
+  )
 }
 
 #' Restore Default Settings
