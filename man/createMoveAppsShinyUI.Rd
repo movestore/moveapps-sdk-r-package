@@ -7,14 +7,14 @@
 createMoveAppsShinyUI(request)
 }
 \arguments{
-\item{request}{A Shiny HTTP request object. This parameter follows Shiny's
-standard UI function signature for bookmark-enabled applications but is
-not actively used in the current implementation.}
+\item{request}{A Shiny HTTP request object. A request without \code{_state_id_} is
+redirected to the stored settings, if there are any.}
 }
 \value{
 A \code{\link[shiny]{fluidPage}} object containing the complete Shiny UI layout
 with embedded JavaScript files, CSS styles, module interface, and
-bookmark functionality.
+bookmark functionality; or a redirect (\code{\link[shiny]{httpResponse}}) to the
+stored settings.
 }
 \description{
 Creates the user interface for a MoveApps Shiny application simulation.
