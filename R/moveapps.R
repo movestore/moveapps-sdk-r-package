@@ -106,13 +106,13 @@ runMoveAppsApp <- function(args = moveapps::configuration()) {
 #' CSS styles, UI components for the Shiny module interface, and WebSocket
 #' connectivity enhancements for stable long-running operations.
 #'
-#' @param request A Shiny HTTP request object. This parameter follows Shiny's
-#'   standard UI function signature for bookmark-enabled applications but is
-#'   not actively used in the current implementation.
+#' @param request A Shiny HTTP request object. A request without \code{_state_id_} is
+#'   redirected to the stored settings, if there are any.
 #'
 #' @return A \code{\link[shiny]{fluidPage}} object containing the complete Shiny UI layout
 #'   with embedded JavaScript files, CSS styles, module interface, and
-#'   bookmark functionality.
+#'   bookmark functionality; or a redirect (\code{\link[shiny]{httpResponse}}) to the
+#'   stored settings.
 #'
 #' @details The function creates a UI that includes the following components:
 #' \itemize{
@@ -169,6 +169,12 @@ runMoveAppsApp <- function(args = moveapps::configuration()) {
 #'
 #' @export
 createMoveAppsShinyUI <- function(request) {
+  # restore the stored settings before any session starts (see `restoreRedirect()`)
+  redirect <- restoreRedirect(request)
+  if (!is.null(redirect)) {
+    return(redirect)
+  }
+
   fluidPage(
     # include JS/CSS bundled into this R package
     # kudos: https://shiny.posit.co/r/articles/build/packaging-javascript/

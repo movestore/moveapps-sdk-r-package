@@ -279,6 +279,28 @@ test_that("restoreShinyBookmark reloads with the stored settings only if they ex
   expect_equal(pageReloads(alreadyLoaded), 0)
 })
 
+# a page request as shiny hands it to the UI function
+pageRequest <- function(queryString = "") list(QUERY_STRING = queryString)
+
+test_that("restoreRedirect redirects a page request to the stored settings only if they exist and are not loaded yet", {
+  skip_if_not_installed("shiny")
+  old <- setwd(newTempDir())
+  on.exit(setwd(old), add = TRUE)
+
+  expect_null(moveapps:::restoreRedirect(pageRequest()))
+
+  storeFakeBookmark()
+  actual <- moveapps:::restoreRedirect(pageRequest())
+  expect_s3_class(actual, "httpResponse")
+  expect_equal(actual$status, 302L)
+  # relative: the browser keeps the path of the proxy in front
+  expect_equal(actual$headers$Location, "?_state_id_=latest")
+
+  expect_null(moveapps:::restoreRedirect(pageRequest("?_state_id_=latest")))
+  # requested default settings: restoreShinyBookmark() checks the token
+  expect_null(moveapps:::restoreRedirect(pageRequest("?_ma_defaults_=abc")))
+})
+
 storedUpload <- function(name, datapath) data.frame(name = name, size = 5L, type = "", datapath = datapath)
 
 test_that("restoreShinyBookmark drops a stored upload whose file is missing before it reloads", {
@@ -299,6 +321,23 @@ test_that("restoreShinyBookmark drops a stored upload whose file is missing befo
   expect_named(stored, c("present", "text"))
   expect_identical(stored$text, "hello")
   expect_identical(stored$present$datapath, "1.gpkg")
+})
+
+test_that("restoreRedirect drops a stored upload whose file is missing before it redirects", {
+  skip_if_not_installed("shiny")
+  old <- setwd(newTempDir())
+  on.exit(setwd(old), add = TRUE)
+  dir.create("shiny_bookmarks/latest", recursive = TRUE)
+  writeLines("there", "shiny_bookmarks/latest/1.gpkg")
+  saveRDS(
+    list(missing = storedUpload("a.gpkg", "0.gpkg"), present = storedUpload("b.gpkg", "1.gpkg")),
+    "shiny_bookmarks/latest/input.rds"
+  )
+
+  actual <- moveapps:::restoreRedirect(pageRequest())
+
+  expect_equal(actual$status, 302L)
+  expect_named(readRDS("shiny_bookmarks/latest/input.rds"), "present")
 })
 
 test_that("restoreShinyBookmark leaves input.rds as it is if every file is there", {

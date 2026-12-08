@@ -10,6 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - `alert(text)`: an App raises an alert; the SDK writes `moveapps-alert-state.json` after every run (function Apps) or every `done` (Shiny Apps), "not met" included
 
+## [v1.3.1] - 2026-12-08
+
+### Fixed
+- A Shiny App with stored settings computed everything twice when its UI was opened, and in every run: first with the default settings, then again after the reload with the stored ones. The SDK now redirects the page request to the stored settings before any session starts
+
 ## [v1.3.0] - 2026-11-09
 
 ### Added
