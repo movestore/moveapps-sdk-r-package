@@ -406,26 +406,37 @@ createMoveAppsShinyServer <- function(input, output, session) {
       moveapps::saveInputAsJson(input$shiny_input_json)
       moveapps::notifyPushBookmark("input.json")
     })
+    # the result which is not stored yet, as `list(value = ...)`
+    pendingResult <- NULL
+    storePendingResult <- function() {
+      if (is.null(pendingResult)) {
+        return()
+      }
+      value <- pendingResult$value
+      pendingResult <<- NULL
+
+      tryCatch({
+        session$sendCustomMessage("ma-storing", list())
+        moveapps::storeResult(value, moveapps::outputFile())
+        moveapps::notifyDone("SHINY")
+        # lets a browser-less run know the result is stored
+        session$sendCustomMessage("ma-run-done", list())
+      }, error = function(e) {
+        # shiny does not handle an error here in every version: it would end the whole App, not
+        # only this session
+        logger.error(paste("Could not store or report the result:", conditionMessage(e)))
+        session$close()
+      })
+    }
     observe({
       req(runStarted())
-      value <- result()
+      pendingResult <<- list(value = result())
       # shiny sends the plots, maps and texts of this change to the browser only after all observers
       # ran. Storing a large result takes seconds, so it waits until they are sent
-      session$onFlushed(function() {
-        tryCatch({
-          session$sendCustomMessage("ma-storing", list())
-          moveapps::storeResult(value, moveapps::outputFile())
-          moveapps::notifyDone("SHINY")
-          # lets a browser-less run know the result is stored
-          session$sendCustomMessage("ma-run-done", list())
-        }, error = function(e) {
-          # shiny does not handle an error here in every version: it would end the whole App, not
-          # only this session
-          logger.error(paste("Could not store the result:", conditionMessage(e)))
-          session$close()
-        })
-      }, once = TRUE)
+      session$onFlushed(storePendingResult, once = TRUE)
     })
+    # e.g. the user leaves while an asynchronous plot is computed: nothing is sent any more
+    session$onSessionEnded(storePendingResult)
   },
   error = function(e) {
     # error handler picks up where error was generated

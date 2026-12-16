@@ -51,6 +51,31 @@ test_that("changes made during a save are stored after it, the last one last", {
   expect_equal(displayedText(app), "s")
 })
 
+test_that("a result is stored even if the session ends before its display is ready", {
+  skip_on_cran()
+  # shiny sends nothing, and calls back nothing, while an asynchronous display is pending
+  dir <- probeApp(quote({
+    output$text <- shiny::renderText({
+      unit <- input$unit
+      if (unit == "h") return(unit)
+      promises::promise(function(resolve, reject) later::later(function() resolve(unit), 3))
+    })
+    shiny::reactive(input$unit)
+  }))
+  app <- shinytest2::AppDriver$new(dir, name = "store-result-session-ended")
+  withr::defer(app$stop())
+  waitForMarker(app, "ma-run:done")
+
+  app$set_inputs(`shinyModule-unit` = "min", wait_ = FALSE)
+  Sys.sleep(1)
+  app$run_js("Shiny.shinyapp.$socket.close()")
+
+  waitFor(function() "min" %in% readLines(file.path(dir, "stored.txt")), what = "the App output")
+  # not stored a second time once the display is ready
+  Sys.sleep(3)
+  expect_equal(readLines(file.path(dir, "stored.txt")), c("h", "min"))
+})
+
 test_that("a failing save ends the session, not the App", {
   skip_on_cran()
   dir <- storeProbe()
