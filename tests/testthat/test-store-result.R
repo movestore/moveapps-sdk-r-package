@@ -1,0 +1,77 @@
+displayedText <- function(app) app$get_js("document.getElementById('shinyModule-text').innerText")
+
+consoleMarkers <- function(app) {
+  logs <- app$get_logs()
+  grep("^ma-run:", sub("\n.*", "", logs$message[logs$location == "chromote"]), value = TRUE)
+}
+
+storeProbe <- function(env = parent.frame()) probeApp(quote({
+  output$text <- shiny::renderText(input$unit)
+  shiny::reactive(input$unit)
+}), env = env)
+
+test_that("a changed setting is displayed while the App output is still being stored", {
+  skip_on_cran()
+  dir <- storeProbe()
+  app <- shinytest2::AppDriver$new(dir, name = "store-result-order")
+  withr::defer(app$stop())
+  waitForMarker(app, "ma-run:done")
+  file.create(file.path(dir, "block.txt"))
+
+  app$set_inputs(`shinyModule-unit` = "min", wait_ = FALSE)
+
+  waitFor(function() displayedText(app) == "min", what = "the changed display")
+  expect_equal(readLines(file.path(dir, "stored.txt")), "h")
+  expect_equal(consoleMarkers(app), "ma-run:done")
+
+  file.remove(file.path(dir, "block.txt"))
+  waitForMarker(app, "ma-run:done", n = 2)
+  expect_equal(readLines(file.path(dir, "stored.txt")), c("h", "min"))
+})
+
+test_that("changes made during a save are stored after it, the last one last", {
+  skip_on_cran()
+  dir <- storeProbe()
+  app <- shinytest2::AppDriver$new(dir, name = "store-result-queue")
+  withr::defer(app$stop())
+  waitForMarker(app, "ma-run:done")
+  file.create(file.path(dir, "block.txt"))
+  app$set_inputs(`shinyModule-unit` = "min", wait_ = FALSE)
+  waitFor(function() displayedText(app) == "min", what = "the first change")
+
+  app$set_inputs(`shinyModule-unit` = "s", wait_ = FALSE)
+  file.remove(file.path(dir, "block.txt"))
+
+  waitForMarker(app, "ma-run:done", n = 3)
+  expect_equal(readLines(file.path(dir, "stored.txt")), c("h", "min", "s"))
+  expect_equal(displayedText(app), "s")
+})
+
+test_that("a failing save ends the session, not the App", {
+  skip_on_cran()
+  dir <- storeProbe()
+  app <- shinytest2::AppDriver$new(dir, name = "store-result-failure")
+  withr::defer(app$stop())
+  waitForMarker(app, "ma-run:done")
+  file.create(file.path(dir, "fail.txt"))
+
+  app$set_inputs(`shinyModule-unit` = "min", wait_ = FALSE)
+
+  waitForMarker(app, "ma-run:disconnected")
+  expect_equal(consoleMarkers(app), c("ma-run:done", "ma-run:disconnected"))
+  expect_equal(httr::status_code(httr::GET(app$get_url())), 200L)
+})
+
+test_that("a save that fails while the App opens ends the session", {
+  skip_on_cran()
+  dir <- storeProbe()
+  app <- shinytest2::AppDriver$new(dir, name = "store-result-failure-at-start")
+  withr::defer(app$stop())
+  waitForMarker(app, "ma-run:done")
+  file.create(file.path(dir, "fail.txt"))
+
+  app$get_chromote_session()$Page$navigate(app$get_url())
+
+  waitForMarker(app, "ma-run:disconnected")
+  expect_equal(consoleMarkers(app), c("ma-run:done", "ma-run:disconnected"))
+})

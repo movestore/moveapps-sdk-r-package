@@ -250,7 +250,8 @@ onSettingsBookmarked <- function(url, session) {
 #'   \item Extracts and saves Shiny input values as JSON (documenting the settings of this App in
 #'     the workflow) at the start, again once this App finished starting, and whenever the settings
 #'     are stored
-#'   \item Stores computation results to output file when processing completes
+#'   \item Stores the result as the output of this App whenever it changes, after the UI shows the
+#'     change; ends the session if this fails
 #'   \item Implements WebSocket heartbeat mechanism for connection stability
 #'   \item Provides comprehensive error handling with logging and appropriate app termination
 #' }
@@ -404,10 +405,23 @@ createMoveAppsShinyServer <- function(input, output, session) {
     })
     observe({
       req(runStarted())
-      moveapps::storeResult(result(), moveapps::outputFile())
-      moveapps::notifyDone("SHINY")
-      # lets a browser-less run know the result is stored
-      session$sendCustomMessage("ma-run-done", list())
+      value <- result()
+      # shiny sends the plots, maps and texts of this change to the browser only after all observers
+      # ran. Storing a large result takes seconds, so it waits until they are sent
+      session$onFlushed(function() {
+        tryCatch({
+          session$sendCustomMessage("ma-storing", list())
+          moveapps::storeResult(value, moveapps::outputFile())
+          moveapps::notifyDone("SHINY")
+          # lets a browser-less run know the result is stored
+          session$sendCustomMessage("ma-run-done", list())
+        }, error = function(e) {
+          # shiny does not handle an error here in every version: it would end the whole App, not
+          # only this session
+          logger.error(paste("Could not store the result:", conditionMessage(e)))
+          session$close()
+        })
+      }, once = TRUE)
     })
   },
   error = function(e) {
