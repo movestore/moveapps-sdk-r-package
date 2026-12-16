@@ -181,6 +181,7 @@ createMoveAppsShinyUI <- function(request) {
     includeScript(system.file("shiny-apps/www/unsaved-settings-warning.js", package = "moveapps")),
     includeScript(system.file("shiny-apps/www/reload-page.js", package = "moveapps")),
     includeScript(system.file("shiny-apps/www/run-markers.js", package = "moveapps")),
+    includeScript(system.file("shiny-apps/www/storing-notice.js", package = "moveapps")),
     
     # ws-heartbeat fix
     # kudos: https://github.com/rstudio/shiny/issues/2110#issuecomment-419971302
@@ -191,6 +192,8 @@ createMoveAppsShinyUI <- function(request) {
       style = "display: flex; justify-content: flex-end; gap: 0.5em;",
       # shown by `unsaved-settings-warning.js` while the settings differ from the stored ones
       tags$span(id = "ma_unsaved_settings", role = "status", style = "display: none; align-self: center; font-weight: bold; color: #ff8c00;", shiny::icon(name = "triangle-exclamation"), "Changed settings are not stored yet. Click 'Store settings' to keep them for future runs of the workflow."),
+      # shown by `storing-notice.js` while storing the result takes longer
+      tags$span(id = "ma_storing_result", role = "status", style = "display: none; align-self: center; white-space: nowrap;", "Saving the result\u2026"),
       shiny::actionButton(inputId = 'ma_restore_defaults', label = "Restore default settings", title = "Click here to delete the stored settings and reset all settings to the default values of this App", class = "btn btn-outline-secondary", style = "margin: 0;"),
       bookmarkButton(id = 'ma_bookmark', label="Store settings", title="Click here to store the current chosen settings for future runs of the workflow",class="btn btn-outline-success", style = "margin: 0;")
     ),
