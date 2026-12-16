@@ -62,6 +62,28 @@ test_that("storeRdsOutput() keeps the former App output when the save breaks off
   expect_equal(list.files(dir), "output.rds")
 })
 
+test_that("storeRdsOutput() keeps the former App output when the end of the file is lost", {
+  dir <- withr::local_tempdir()
+  path <- file.path(dir, "output.rds")
+  storeRdsOutput("former", path)
+  part <- paste0(path, ".part")
+  # the last block is written when the connection is closed, and R does not report that this failed
+  closeConnection <- base::close
+  testthat::local_mocked_bindings(close = function(con, ...) {
+    closed <- summary(con)
+    closeConnection(con, ...)
+    # only the part file of this test: R closes files of installed packages here as well
+    if (closed$class == "gzfile" && closed$description == part) {
+      writeBin(head(readBin(part, "raw", file.size(part)), -8), part)
+    }
+  }, .package = "base")
+
+  expect_error(storeRdsOutput(seq(0.5, 1000), path), "Could not store")
+
+  expect_equal(readRDS(path), "former")
+  expect_equal(list.files(dir), "output.rds")
+})
+
 test_that("storeRdsOutput() fails when the part file cannot be renamed", {
   dir <- withr::local_tempdir()
   # a directory which is not empty cannot be replaced by a file

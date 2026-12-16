@@ -109,13 +109,38 @@ storeRdsOutput <- function(result, outputFile) {
 
         # level 1 instead of R's default 6: about three times faster, the file gets slightly larger
         con <- gzfile(part, "wb", compression = 1)
-        tryCatch(saveRDS(result, con), finally = close(con))
+        written <- 0
+        tryCatch({
+            saveRDS(result, con)
+            written <- seek(con)
+        }, finally = close(con))
 
-        if (!file.rename(part, outputFile)) {
+        if (!isCompleteGzip(part, written) || !file.rename(part, outputFile)) {
             stop(sprintf("Could not store the result to '%s'", outputFile))
         }
     } else {
         logger.debug("Storing the null-result to file %s", outputFile)
         file.create(outputFile) # write an empty file (for post-processing etc.)
     }
+}
+
+#' Check That a gzip File Was Written to Its End
+#'
+#' The last block is written when the connection is closed, and R does not report that this failed
+#' (e.g. no space left). A complete gzip file ends with the size of its content, in 4 bytes.
+#' @param path The gzip file.
+#' @param size Number of bytes written to the connection, before compression.
+#' @return \code{TRUE} if the file is complete.
+#' @noRd
+isCompleteGzip <- function(path, size) {
+    if (file.size(path) < 4) {
+        return(FALSE)
+    }
+
+    con <- file(path, "rb")
+    on.exit(close(con))
+    seek(con, -4, origin = "end")
+    # R reads the 4 bytes as a signed number; gzip counts modulo 2^32
+    stored <- readBin(con, "integer", size = 4, endian = "little")
+    isTRUE(stored %% 2^32 == size %% 2^32)
 }
