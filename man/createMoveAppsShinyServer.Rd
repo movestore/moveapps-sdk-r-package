@@ -41,7 +41,8 @@ with its default settings, which then replace the stored settings
 \item Extracts and saves Shiny input values as JSON (documenting the settings of this App in
 the workflow) at the start, again once this App finished starting, and whenever the settings
 are stored
-\item Stores computation results to output file when processing completes
+\item Stores the result as the output of this App whenever it changes, after the UI shows the
+change; ends the session if this fails
 \item Implements WebSocket heartbeat mechanism for connection stability
 \item Provides comprehensive error handling with logging and appropriate app termination
 }

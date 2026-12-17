@@ -5,6 +5,15 @@ All notable changes to the MoveApps R SDK will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v1.3.2] - 2026-12-16
+
+### Added
+- A Shiny App shows "Saving the result…" while storing its App output takes longer than a second
+
+### Changed
+- A changed setting shows up in the UI before the App output is stored. Before, the UI waited for it. Plots and texts inside `renderUI()` can still follow after the App output
+- The App output is stored faster; its file gets slightly larger. If storing fails (e.g. no space left), the former App output stays and the session ends
+
 ## [v1.3.1] - 2026-12-08
 
 ### Fixed

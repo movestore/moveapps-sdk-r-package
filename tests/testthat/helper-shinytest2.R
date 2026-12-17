@@ -45,6 +45,7 @@ waitForMarker <- function(app, marker, n = 1, timeout = 10) {
 # like selectApp(), around the module body `module` (evaluated in `shinyModule(input, output, session, data)`
 # and returning the result reactive). Replaces two SDK functions to show what a run delivers: the stored
 # result lands in `stored.txt`, the artifact at `notifyDone()` in `artifact-at-done.txt`
+# The App directory controls the save: it blocks while `block.txt` exists and fails with `fail.txt`
 probeApp <- function(module, env = parent.frame()) {
   app <- bquote({
     library(moveapps)
@@ -57,6 +58,9 @@ probeApp <- function(module, env = parent.frame()) {
     }, envir = globalenv())
     assign("shinyModule", function(input, output, session, data = NULL) .(module), envir = globalenv())
     utils::assignInNamespace("storeResult", function(result, outputFile) {
+      if (file.exists("fail.txt")) stop("probe: the save fails")
+      deadline <- Sys.time() + 20
+      while (file.exists("block.txt") && Sys.time() < deadline) Sys.sleep(0.05)
       cat(result, "\n", file = "stored.txt", append = TRUE, sep = "")
     }, ns = "moveapps")
     utils::assignInNamespace("notifyDone", function(executionType) {
