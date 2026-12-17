@@ -1,25 +1,3 @@
-# the App developer's function, which runMoveAppsApp() looks up globally; records the arguments it receives
-defineRecordingRFunction <- function(env = parent.frame()) {
-  received <- new.env()
-  assign("rFunction", function(...) {
-    received$args <- list(...)
-    NULL
-  }, envir = globalenv())
-  withr::defer(rm("rFunction", envir = globalenv()), envir = env)
-  received
-}
-
-# the environment runMoveAppsApp() reads its configuration, input and output from
-localRunEnvironment <- function(configuration, sourceFile = "", env = parent.frame()) {
-  withr::local_envvar(
-    CONFIGURATION = jsonlite::toJSON(configuration, auto_unbox = TRUE),
-    SOURCE_FILE = sourceFile,
-    OUTPUT_FILE = withr::local_tempfile(.local_envir = env),
-    ERROR_FILE = "",
-    .local_envir = env
-  )
-}
-
 test_that("runMoveAppsApp hands the configuration to rFunction", {
   # arrange
   localRunEnvironment(configuration = list(username = "secret", window = 3))

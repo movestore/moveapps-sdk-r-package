@@ -83,8 +83,12 @@ runMoveAppsApp <- function(args = moveapps::configuration()) {
             args[["data"]] <- data
         }
 
+        # alert() calls of rFunction count for this run only
+        resetAlertState()
         result <- do.call(rFunction, args)
         moveapps::storeResult(result, moveapps::outputFile())
+        # only a successful run reports its alert
+        writeAlertState(.alertState)
     },
     error = function(e)
     {
@@ -406,18 +410,20 @@ createMoveAppsShinyServer <- function(input, output, session) {
       moveapps::saveInputAsJson(input$shiny_input_json)
       moveapps::notifyPushBookmark("input.json")
     })
-    # the result which is not stored yet, as `list(value = ...)`
+    # the result which is not stored yet, as `list(value = ..., alert = ...)`
     pendingResult <- NULL
     storePendingResult <- function() {
       if (is.null(pendingResult)) {
         return()
       }
-      value <- pendingResult$value
+      pending <- pendingResult
       pendingResult <<- NULL
 
       tryCatch({
         session$sendCustomMessage("ma-storing", list())
-        moveapps::storeResult(value, moveapps::outputFile())
+        moveapps::storeResult(pending$value, moveapps::outputFile())
+        # stored files survive a session (#1446), so "not met" must overwrite an earlier "met"
+        writeAlertState(pending$alert)
         moveapps::notifyDone("SHINY")
         # lets a browser-less run know the result is stored
         session$sendCustomMessage("ma-run-done", list())
@@ -430,7 +436,10 @@ createMoveAppsShinyServer <- function(input, output, session) {
     }
     observe({
       req(runStarted())
-      pendingResult <<- list(value = result())
+      value <- result()
+      # the alert goes with its result: a newer result may replace this one before it is stored
+      pendingResult <<- list(value = value, alert = session$userData$maAlert)
+      session$userData$maAlert <- list(met = FALSE)
       # shiny sends the plots, maps and texts of this change to the browser only after all observers
       # ran. Storing a large result takes seconds, so it waits until they are sent
       session$onFlushed(storePendingResult, once = TRUE)
