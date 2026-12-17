@@ -78,6 +78,9 @@ readRdsInput <- function(sourceFile) {
 #'         at the outputFile path for post-processing purposes
 #' }
 #'
+#' The RDS file is first written as \code{<outputFile>.part} and then renamed, so that a save that
+#' breaks off raises an error and leaves a former file unchanged.
+#'
 #' All operations are logged at the debug level for monitoring and troubleshooting.
 #'
 #' @examples
@@ -99,9 +102,45 @@ readRdsInput <- function(sourceFile) {
 storeRdsOutput <- function(result, outputFile) {
     if(!is.null(outputFile) && outputFile != "" && !is.null(result)) {
         logger.debug("Storing RDS to file '%s'", outputFile)
-        saveRDS(result, file = outputFile)
+
+        # write a part file and rename it: a save that breaks off leaves the former App output as it is
+        part <- paste0(outputFile, ".part")
+        on.exit(unlink(part), add = TRUE)
+
+        # level 1 instead of R's default 6: about three times faster, the file gets slightly larger
+        con <- gzfile(part, "wb", compression = 1)
+        written <- 0
+        tryCatch({
+            saveRDS(result, con)
+            written <- seek(con)
+        }, finally = close(con))
+
+        if (!isCompleteGzip(part, written) || !file.rename(part, outputFile)) {
+            stop(sprintf("Could not store the result to '%s'", outputFile))
+        }
     } else {
         logger.debug("Storing the null-result to file %s", outputFile)
         file.create(outputFile) # write an empty file (for post-processing etc.)
     }
+}
+
+#' Check That a gzip File Was Written to Its End
+#'
+#' The last block is written when the connection is closed, and R does not report that this failed
+#' (e.g. no space left). A complete gzip file ends with the size of its content, in 4 bytes.
+#' @param path The gzip file.
+#' @param size Number of bytes written to the connection, before compression.
+#' @return \code{TRUE} if the file is complete.
+#' @noRd
+isCompleteGzip <- function(path, size) {
+    if (file.size(path) < 4) {
+        return(FALSE)
+    }
+
+    con <- file(path, "rb")
+    on.exit(close(con))
+    seek(con, -4, origin = "end")
+    # R reads the 4 bytes as a signed number; gzip counts modulo 2^32
+    stored <- readBin(con, "integer", size = 4, endian = "little")
+    isTRUE(stored %% 2^32 == size %% 2^32)
 }

@@ -185,6 +185,7 @@ createMoveAppsShinyUI <- function(request) {
     includeScript(system.file("shiny-apps/www/unsaved-settings-warning.js", package = "moveapps")),
     includeScript(system.file("shiny-apps/www/reload-page.js", package = "moveapps")),
     includeScript(system.file("shiny-apps/www/run-markers.js", package = "moveapps")),
+    includeScript(system.file("shiny-apps/www/storing-notice.js", package = "moveapps")),
     
     # ws-heartbeat fix
     # kudos: https://github.com/rstudio/shiny/issues/2110#issuecomment-419971302
@@ -195,6 +196,8 @@ createMoveAppsShinyUI <- function(request) {
       style = "display: flex; justify-content: flex-end; gap: 0.5em;",
       # shown by `unsaved-settings-warning.js` while the settings differ from the stored ones
       tags$span(id = "ma_unsaved_settings", role = "status", style = "display: none; align-self: center; font-weight: bold; color: #ff8c00;", shiny::icon(name = "triangle-exclamation"), "Changed settings are not stored yet. Click 'Store settings' to keep them for future runs of the workflow."),
+      # shown by `storing-notice.js` while storing the result takes longer
+      tags$span(id = "ma_storing_result", role = "status", style = "display: none; align-self: center; white-space: nowrap;", "Saving the result\u2026"),
       shiny::actionButton(inputId = 'ma_restore_defaults', label = "Restore default settings", title = "Click here to delete the stored settings and reset all settings to the default values of this App", class = "btn btn-outline-secondary", style = "margin: 0;"),
       bookmarkButton(id = 'ma_bookmark', label="Store settings", title="Click here to store the current chosen settings for future runs of the workflow",class="btn btn-outline-success", style = "margin: 0;")
     ),
@@ -254,7 +257,8 @@ onSettingsBookmarked <- function(url, session) {
 #'   \item Extracts and saves Shiny input values as JSON (documenting the settings of this App in
 #'     the workflow) at the start, again once this App finished starting, and whenever the settings
 #'     are stored
-#'   \item Stores computation results to output file when processing completes
+#'   \item Stores the result as the output of this App whenever it changes, after the UI shows the
+#'     change; ends the session if this fails
 #'   \item Implements WebSocket heartbeat mechanism for connection stability
 #'   \item Provides comprehensive error handling with logging and appropriate app termination
 #' }
@@ -406,17 +410,42 @@ createMoveAppsShinyServer <- function(input, output, session) {
       moveapps::saveInputAsJson(input$shiny_input_json)
       moveapps::notifyPushBookmark("input.json")
     })
+    # the result which is not stored yet, as `list(value = ..., alert = ...)`
+    pendingResult <- NULL
+    storePendingResult <- function() {
+      if (is.null(pendingResult)) {
+        return()
+      }
+      pending <- pendingResult
+      pendingResult <<- NULL
+
+      tryCatch({
+        session$sendCustomMessage("ma-storing", list())
+        moveapps::storeResult(pending$value, moveapps::outputFile())
+        # stored files survive a session (#1446), so "not met" must overwrite an earlier "met"
+        writeAlertState(pending$alert)
+        moveapps::notifyDone("SHINY")
+        # lets a browser-less run know the result is stored
+        session$sendCustomMessage("ma-run-done", list())
+      }, error = function(e) {
+        # shiny does not handle an error here in every version: it would end the whole App, not
+        # only this session
+        logger.error(paste("Could not store or report the result:", conditionMessage(e)))
+        session$close()
+      })
+    }
     observe({
       req(runStarted())
-      moveapps::storeResult(result(), moveapps::outputFile())
-      # the alert state of this result; stored files survive a session (#1446), so "not met" must
-      # overwrite an earlier "met"
-      writeAlertState(session$userData$maAlert)
+      value <- result()
+      # the alert goes with its result: a newer result may replace this one before it is stored
+      pendingResult <<- list(value = value, alert = session$userData$maAlert)
       session$userData$maAlert <- list(met = FALSE)
-      moveapps::notifyDone("SHINY")
-      # lets a browser-less run know the result is stored
-      session$sendCustomMessage("ma-run-done", list())
+      # shiny sends the plots, maps and texts of this change to the browser only after all observers
+      # ran. Storing a large result takes seconds, so it waits until they are sent
+      session$onFlushed(storePendingResult, once = TRUE)
     })
+    # e.g. the user leaves while an asynchronous plot is computed: nothing is sent any more
+    session$onSessionEnded(storePendingResult)
   },
   error = function(e) {
     # error handler picks up where error was generated

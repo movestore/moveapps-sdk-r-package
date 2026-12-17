@@ -180,6 +180,53 @@ test_that("createMoveAppsShinyServer writes met after the module alerted and not
   }, session = mock$session)
 })
 
+test_that("createMoveAppsShinyServer forgets the alert of a result that a newer one replaced before it was stored", {
+  skip_if_not_installed("shiny")
+  # the module corrects its result within the same change, so only the second result is stored
+  assign("shinyModule", function(input, output, session, data = NULL) {
+    corrected <- shiny::reactiveVal(FALSE)
+    shiny::observe(if (!is.null(input$n)) corrected(TRUE), priority = -1)
+    shiny::reactive({
+      if (!is.null(input$n) && !corrected()) moveapps::alert("replaced")
+      input$n
+    })
+  }, envir = globalenv())
+  on.exit(rm("shinyModule", envir = globalenv()), add = TRUE)
+  received <- mockServerDependencies(startState = "none")
+  stateFile <- localArtifactsDir()
+  mock <- recordingSession()
+
+  shiny::testServer(moveapps::createMoveAppsShinyServer, {
+    session$flushReact()
+    session$setInputs(ma_startup_settings = list(settingIds = list("x"), changedIds = list()))
+    stored <- received$stored
+
+    session$setInputs(`shinyModule-n` = 2)
+
+    expect_equal(received$stored, stored + 1L)
+    expect_equal(jsonlite::read_json(stateFile), list(met = FALSE))
+  }, session = mock$session)
+})
+
+test_that("createMoveAppsShinyServer keeps the alert state of the former App output when the save fails", {
+  skip_if_not_installed("shiny")
+  defineAlertingModule()
+  on.exit(rm("shinyModule", envir = globalenv()), add = TRUE)
+  mockServerDependencies(startState = "none")
+  stateFile <- localArtifactsDir()
+  mock <- recordingSession()
+
+  shiny::testServer(moveapps::createMoveAppsShinyServer, {
+    session$flushReact()
+    session$setInputs(ma_startup_settings = list(settingIds = list("x"), changedIds = list()))
+    local_mocked_bindings(storeResult = function(...) stop("no space left"), .package = "moveapps")
+
+    session$setInputs(`shinyModule-n` = 2)
+
+    expect_equal(jsonlite::read_json(stateFile), list(met = FALSE))
+  }, session = mock$session)
+})
+
 test_that("createMoveAppsShinyServer writes no state from a page that reloads for the restore", {
   skip_if_not_installed("shiny")
   defineAlertingModule()

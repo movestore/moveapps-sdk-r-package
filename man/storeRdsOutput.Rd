@@ -31,6 +31,9 @@ saves the result object as an RDS file
 at the outputFile path for post-processing purposes
 }
 
+The RDS file is first written as \code{<outputFile>.part} and then renamed, so that a save that
+breaks off raises an error and leaves a former file unchanged.
+
 All operations are logged at the debug level for monitoring and troubleshooting.
 }
 \examples{
